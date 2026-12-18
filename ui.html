@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101923;color:#e6eef8;font:15px system-ui}header{padding:22px 5%;border-bottom:1px solid #344757}h1,h2,h3,p{margin:0 0 12px}small,.muted{color:#a9bdcf}main{max-width:1200px;margin:auto;padding:24px;display:grid;grid-template-columns:250px 1fr;gap:18px}.panel{background:#192836;border:1px solid #344757;border-radius:12px;padding:18px;margin-bottom:14px}button,select,textarea{font:inherit;border-radius:7px;padding:9px;border:1px solid #405568}button{background:#66d9bf;color:#10201b;cursor:pointer;font-weight:650}select,textarea{background:#101923;color:#e6eef8;width:100%;margin:8px 0}.history{display:block;background:#293b4b;color:#e6eef8;width:100%;text-align:left;margin:6px 0;font-weight:400}.event{padding:10px 0;border-bottom:1px solid #344757}.pill{display:inline-block;padding:4px 10px;border:1px solid #4f786f;border-radius:20px;color:#8ce2cc}.warn{color:#ffc27a}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101923;padding:14px;border-radius:8px}.row{display:flex;gap:8px;flex-wrap:wrap}.secondary{background:#304657;color:white}@media(max-width:760px){main{grid-template-columns:1fr}}
+</style>
+<header><h1>__TITLE__</h1><small>Simulated post-flight operations · Human-reviewed workflow</small></header>
+<main><aside><section class="panel"><h2>Run scenario</h2>
+<select id="scenario"><option value="normal">Normal</option><option value="missing">Missing evidence</option><option value="transient">Temporary failure</option></select>
+<button id="run">Start workflow</button><p id="error" class="warn"></p></section>
+<section class="panel"><h2>History</h2><div id="history"></div></section></aside>
+<article class="panel" id="detail"><p class="muted">Start a scenario to inspect the agent trace.</p></article></main>
+<script>
+const $=id=>document.getElementById(id);
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
+async function api(path,data){const r=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const v=await r.json();if(!r.ok)throw Error(v.error||'Request failed');return v}
+async function history(){const a=await api('/api/runs');const n=$('history');n.replaceChildren();if(!a.length)n.textContent='No runs yet';for(const s of a){const b=el('button',s.id.slice(0,8)+' · '+s.status,'history');b.onclick=()=>show(s);n.append(b)}}
+async function action(path,data){$('error').textContent='';try{const s=await api(path,data);show(s);await history()}catch(e){$('error').textContent=e.message}}
+function show(s){const n=$('detail');n.replaceChildren(el('h2','Workflow '+s.id.slice(0,8)),el('span',s.status,'pill'));if(s.error)n.append(el('p',s.error,'warn'));if(s.data.preview){const canvas=el('canvas');canvas.width=480;canvas.height=320;canvas.style.maxWidth='100%';const g=canvas.getContext('2d'),a=s.data.preview;for(let y=0;y<a.length;y++)for(let x=0;x<a[y].length;x++){const v=a[y][x];g.fillStyle='rgb('+v+','+v+','+v+')';g.fillRect(x*canvas.width/a[0].length,y*canvas.height/a.length,canvas.width/a[0].length+1,canvas.height/a.length+1)}n.append(canvas)}n.append(el('h3','Report and evidence'),el('pre',JSON.stringify({...s.data,preview:undefined},null,2)),el('h3','Agent trace'));for(const e of s.events){n.append(el('div',e.agent+' · '+e.message+(e.tool?' · '+e.tool:'')+(e.reason?' · '+e.reason:''),'event'))}
+if(s.status==='blocked'){const b=el('button','Restore mock evidence and rerun');b.onclick=()=>action('/api/runs/'+s.id+'/repair',{});n.append(b)}
+if(s.status==='pending_review'){n.append(el('h3','Human review'));const note=el('textarea');note.placeholder='Reviewer note';note.maxLength=1000;n.append(note);const row=el('div',undefined,'row');for(const decision of ['approved','rejected']){const b=el('button',decision==='approved'?'Approve':'Reject',decision==='rejected'?'secondary':'');b.onclick=()=>action('/api/runs/'+s.id+'/review',{decision,note:note.value});row.append(b)}n.append(row)}}
+$('run').onclick=()=>action('/api/runs',{scenario:$('scenario').value});history().catch(e=>$('error').textContent=e.message);
+</script></html>
+
